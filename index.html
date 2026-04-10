@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RecoAI — Movie & Music Recommender</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1a1a26;
+    --surface3: #222232;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.15);
+    --text: #f0f0f8;
+    --text2: #9090b0;
+    --text3: #5a5a78;
+    --accent-movie: #e63946;
+    --accent-music: #7c3aed;
+    --accent-movie-glow: rgba(230,57,70,0.15);
+    --accent-music-glow: rgba(124,58,237,0.15);
+    --card-hover: rgba(255,255,255,0.04);
+  }
+  body { background: var(--bg); color: var(--text); font-family: 'Inter', -apple-system, sans-serif; min-height: 100vh; }
+
+  /* Header */
+  header {
+    padding: 1.5rem 2rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    background: rgba(10,10,15,0.95);
+    position: sticky; top: 0; z-index: 100;
+    backdrop-filter: blur(10px);
+  }
+  .logo { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.5px; }
+  .logo span:first-child { color: var(--accent-movie); }
+  .logo span:last-child { color: var(--accent-music); }
+  .logo-dot { color: var(--text); }
+  .tagline { color: var(--text2); font-size: 0.85rem; margin-left: auto; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 0.25rem; padding: 2rem 2rem 0; max-width: 1400px; margin: 0 auto; }
+  .tab-btn {
+    padding: 0.65rem 1.5rem;
+    border-radius: 8px 8px 0 0;
+    border: 1px solid var(--border);
+    border-bottom: none;
+    background: var(--surface);
+    color: var(--text2);
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .tab-btn.active-movie { background: var(--surface2); color: var(--accent-movie); border-color: var(--accent-movie); }
+  .tab-btn.active-music { background: var(--surface2); color: var(--accent-music); border-color: var(--accent-music); }
+  .tab-btn:hover:not(.active-movie):not(.active-music) { background: var(--surface2); color: var(--text); }
+  .tab-icon { font-size: 1rem; }
+
+  /* Main panel */
+  .main { max-width: 1400px; margin: 0 auto; padding: 0 2rem 4rem; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .panel-inner {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-top: none;
+    border-radius: 0 8px 8px 8px;
+    padding: 2rem;
+  }
+  .panel-movie { border-top: 2px solid var(--accent-movie); }
+  .panel-music { border-top: 2px solid var(--accent-music); }
+
+  /* Search area */
+  .search-area { max-width: 680px; }
+  .search-label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text2); margin-bottom: 0.75rem; font-weight: 600; }
+  .search-row { display: flex; gap: 0.75rem; align-items: flex-start; }
+  .autocomplete-wrap { position: relative; flex: 1; }
+  .search-input {
+    width: 100%;
+    padding: 0.85rem 1rem;
+    background: var(--surface3);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .search-input:focus { border-color: rgba(255,255,255,0.3); }
+  .search-input::placeholder { color: var(--text3); }
+  .dropdown {
+    position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+    background: var(--surface3); border: 1px solid var(--border2);
+    border-radius: 8px; z-index: 200; max-height: 240px; overflow-y: auto;
+    display: none;
+  }
+  .dropdown.show { display: block; }
+  .dropdown-item {
+    padding: 0.65rem 1rem; cursor: pointer; font-size: 0.88rem; color: var(--text2);
+    border-bottom: 1px solid var(--border); transition: background 0.15s;
+  }
+  .dropdown-item:last-child { border-bottom: none; }
+  .dropdown-item:hover { background: var(--card-hover); color: var(--text); }
+
+  .recommend-btn {
+    padding: 0.85rem 1.75rem;
+    border-radius: 8px;
+    border: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .recommend-btn-movie { background: var(--accent-movie); color: white; }
+  .recommend-btn-movie:hover { background: #c1121f; transform: translateY(-1px); }
+  .recommend-btn-music { background: var(--accent-music); color: white; }
+  .recommend-btn-music:hover { background: #6d28d9; transform: translateY(-1px); }
+  .recommend-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* Divider */
+  .divider { height: 1px; background: var(--border); margin: 2rem 0; }
+
+  /* Results header */
+  .results-header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.25rem; }
+  .results-title { font-size: 1rem; font-weight: 600; color: var(--text2); }
+  .results-badge {
+    font-size: 0.72rem; padding: 0.2rem 0.6rem; border-radius: 20px;
+    font-weight: 600; letter-spacing: 0.05em;
+  }
+  .badge-movie { background: var(--accent-movie-glow); color: var(--accent-movie); border: 1px solid rgba(230,57,70,0.3); }
+  .badge-music { background: var(--accent-music-glow); color: #a78bfa; border: 1px solid rgba(124,58,237,0.3); }
+
+  /* Cards grid */
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 1rem;
+  }
+  .card {
+    background: var(--surface3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    transition: all 0.2s;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    opacity: 0; transition: opacity 0.2s;
+  }
+  .card-movie::before { background: var(--accent-movie); }
+  .card-music::before { background: var(--accent-music); }
+  .card:hover { background: rgba(255,255,255,0.05); transform: translateY(-2px); border-color: var(--border2); }
+  .card:hover::before { opacity: 1; }
+
+  .card-rank {
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; margin-bottom: 0.5rem;
+  }
+  .rank-movie { color: var(--accent-movie); }
+  .rank-music { color: #a78bfa; }
+
+  .card-title { font-size: 0.92rem; font-weight: 600; color: var(--text); margin-bottom: 0.5rem; line-height: 1.35; }
+  .card-sub { font-size: 0.78rem; color: var(--text2); margin-bottom: 0.75rem; line-height: 1.4; }
+  .card-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+  .tag {
+    font-size: 0.68rem; padding: 0.18rem 0.5rem; border-radius: 4px; font-weight: 500;
+  }
+  .tag-movie { background: rgba(230,57,70,0.12); color: #f87171; }
+  .tag-music { background: rgba(124,58,237,0.12); color: #c4b5fd; }
+  .tag-mood { background: rgba(34,211,238,0.1); color: #67e8f9; }
+
+  /* Card images */
+  .card-img-wrap { position: relative; overflow: hidden; border-radius: 6px; margin-bottom: 0.75rem; }
+  .card-img-wrap img { width: 100%; display: block; transition: transform 0.3s ease; object-fit: cover; }
+  .card-img-wrap.movie-wrap { aspect-ratio: 2/3; background: var(--surface3); }
+  .card-img-wrap.music-wrap { aspect-ratio: 1/1; background: var(--surface3); }
+  .card:hover .card-img-wrap img { transform: scale(1.05); }
+  .card-img-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; position: absolute; top: 0; left: 0; }
+
+  .score-bar-wrap { margin-top: 0.75rem; }
+  .score-label { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text3); margin-bottom: 0.3rem; }
+  .score-label span:last-child { color: var(--text2); font-weight: 600; }
+  .score-bar { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .score-fill { height: 100%; border-radius: 2px; transition: width 0.6s ease; }
+  .fill-movie { background: linear-gradient(90deg, #e63946, #ff6b7a); }
+  .fill-music { background: linear-gradient(90deg, #7c3aed, #a78bfa); }
+
+  /* Loading/Error states */
+  .state-box { text-align: center; padding: 3rem 1rem; }
+  .state-icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
+  .state-text { color: var(--text2); font-size: 0.9rem; }
+  .state-hint { color: var(--text3); font-size: 0.8rem; margin-top: 0.4rem; }
+  .spinner {
+    width: 32px; height: 32px; border: 2px solid var(--border2);
+    border-top-color: var(--accent-movie); border-radius: 50%;
+    animation: spin 0.7s linear infinite; margin: 0 auto 1rem;
+  }
+  .spinner-music { border-top-color: var(--accent-music); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Eval metrics */
+  .metrics-row { display: flex; gap: 1rem; margin-top: 1.5rem; }
+  .metric-card {
+    flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 0.85rem 1rem;
+  }
+  .metric-label { font-size: 0.7rem; color: var(--text3); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 0.3rem; }
+  .metric-val { font-size: 1.1rem; font-weight: 700; }
+  .metric-val-movie { color: var(--accent-movie); }
+  .metric-val-music { color: #a78bfa; }
+  .metric-desc { font-size: 0.72rem; color: var(--text3); margin-top: 0.2rem; }
+
+  .mini-scores { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
+  .mini-cb { font-size: 0.68rem; padding: 0.15rem 0.45rem; border-radius: 4px; background: rgba(230,57,70,0.1); color: #f87171; }
+  .mini-cf { font-size: 0.68rem; padding: 0.15rem 0.45rem; border-radius: 4px; background: rgba(52,211,153,0.1); color: #6ee7b7; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 3px; }
+
+  @media (max-width: 600px) {
+    header { padding: 1rem; }
+    .tabs { padding: 1rem 1rem 0; }
+    .main { padding: 0 1rem 3rem; }
+    .panel-inner { padding: 1.25rem; }
+    .search-row { flex-direction: column; }
+    .metrics-row { flex-wrap: wrap; }
+    .cards-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span>Reco</span><span class="logo-dot">·</span><span>AI</span>
+  </div>
+  <div class="tagline">Content-Based Filtering · TF-IDF + Cosine Similarity</div>
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active-movie" onclick="switchTab('movie')" id="tab-movie">
+    <span class="tab-icon">🎬</span> Movies
+  </button>
+  <button class="tab-btn" onclick="switchTab('music')" id="tab-music">
+    <span class="tab-icon">🎵</span> Music
+  </button>
+</div>
+
+<div class="main">
+
+  <!-- MOVIE PANEL -->
+  <div class="panel active panel-movie" id="panel-movie">
+    <div class="panel-inner">
+      <div class="search-area">
+        <div class="search-label">Find Similar Movies</div>
+        <div class="search-row">
+          <div class="autocomplete-wrap">
+            <input type="text" class="search-input" id="movie-input" placeholder="e.g. The Dark Knight, Inception..." autocomplete="off"
+              oninput="fetchSuggestions('movie')" onkeydown="handleKey(event,'movie')" />
+            <div class="dropdown" id="movie-dropdown"></div>
+          </div>
+          <button class="recommend-btn recommend-btn-movie" onclick="getRecommendations('movie')" id="btn-movie">
+            Recommend
+          </button>
+        </div>
+      </div>
+
+      <div id="movie-metrics" style="display:none">
+        <div class="metrics-row">
+          <div class="metric-card">
+            <div class="metric-label">Algorithm</div>
+            <div class="metric-val metric-val-movie">TF-IDF</div>
+            <div class="metric-desc">Genre vectorization</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Similarity</div>
+            <div class="metric-val metric-val-movie">Cosine</div>
+            <div class="metric-desc">Content-based</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Precision@K</div>
+            <div class="metric-val metric-val-movie" id="movie-precision">—</div>
+            <div class="metric-desc">Top-8 relevance</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Results</div>
+            <div class="metric-val metric-val-movie" id="movie-count">—</div>
+            <div class="metric-desc">Recommendations</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div id="movie-results">
+        <div class="state-box">
+          <div class="state-icon">🎬</div>
+          <div class="state-text">Search for a movie to get recommendations</div>
+          <div class="state-hint">Try "The Dark Knight" or "Toy Story"</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MUSIC PANEL -->
+  <div class="panel panel-music" id="panel-music">
+    <div class="panel-inner">
+      <div class="search-area">
+        <div class="search-label">Find Similar Tracks</div>
+        <div class="search-row">
+          <div class="autocomplete-wrap">
+            <input type="text" class="search-input" id="music-input" placeholder="e.g. Blinding Lights, Bohemian Rhapsody..." autocomplete="off"
+              oninput="fetchSuggestions('music')" onkeydown="handleKey(event,'music')" />
+            <div class="dropdown" id="music-dropdown"></div>
+          </div>
+          <button class="recommend-btn recommend-btn-music" onclick="getRecommendations('music')" id="btn-music">
+            Recommend
+          </button>
+        </div>
+      </div>
+
+      <div id="music-metrics" style="display:none">
+        <div class="metrics-row">
+          <div class="metric-card">
+            <div class="metric-label">Algorithm</div>
+            <div class="metric-val metric-val-music">TF-IDF</div>
+            <div class="metric-desc">Genre + mood + artist</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Similarity</div>
+            <div class="metric-val metric-val-music">Cosine</div>
+            <div class="metric-desc">Content-based</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Precision@K</div>
+            <div class="metric-val metric-val-music" id="music-precision">—</div>
+            <div class="metric-desc">Top-8 relevance</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Results</div>
+            <div class="metric-val metric-val-music" id="music-count">—</div>
+            <div class="metric-desc">Recommendations</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+      <div id="music-results">
+        <div class="state-box">
+          <div class="state-icon">🎵</div>
+          <div class="state-text">Search for a song to get recommendations</div>
+          <div class="state-hint">Try "Blinding Lights" or "Bohemian Rhapsody"</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let debounceTimer = {};
+
+function switchTab(type) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.classList.remove('active-movie', 'active-music');
+  });
+  document.getElementById('panel-' + type).classList.add('active');
+  document.getElementById('tab-' + type).classList.add('active-' + type);
+  closeDropdowns();
+}
+
+function closeDropdowns() {
+  document.querySelectorAll('.dropdown').forEach(d => d.classList.remove('show'));
+}
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('.autocomplete-wrap')) closeDropdowns();
+});
+
+function fetchSuggestions(type) {
+  clearTimeout(debounceTimer[type]);
+  const q = document.getElementById(type + '-input').value.trim();
+  const dd = document.getElementById(type + '-dropdown');
+  if (q.length < 2) { dd.classList.remove('show'); return; }
+  debounceTimer[type] = setTimeout(async () => {
+    const res = await fetch(`/search/${type === 'movie' ? 'movies' : 'music'}?q=${encodeURIComponent(q)}`);
+    const items = await res.json();
+    if (items.length === 0) { dd.classList.remove('show'); return; }
+    dd.innerHTML = items.map(item =>
+      `<div class="dropdown-item" onclick="selectItem('${type}', ${JSON.stringify(item)})">${item}</div>`
+    ).join('');
+    dd.classList.add('show');
+  }, 200);
+}
+
+function selectItem(type, value) {
+  document.getElementById(type + '-input').value = value;
+  closeDropdowns();
+  getRecommendations(type);
+}
+
+function handleKey(e, type) {
+  if (e.key === 'Enter') getRecommendations(type);
+  if (e.key === 'Escape') closeDropdowns();
+}
+
+async function getRecommendations(type) {
+  const input = document.getElementById(type + '-input').value.trim();
+  if (!input) return;
+  closeDropdowns();
+
+  const resultsEl = document.getElementById(type + '-results');
+  const spinnerClass = type === 'movie' ? 'spinner' : 'spinner spinner-music';
+  resultsEl.innerHTML = `<div class="state-box"><div class="${spinnerClass}"></div><div class="state-text">Finding recommendations...</div></div>`;
+
+  const btn = document.getElementById('btn-' + type);
+  btn.disabled = true;
+
+  try {
+    const endpoint = type === 'movie' ? '/recommend/movies' : '/recommend/music';
+    const body = type === 'movie' ? { title: input } : { track: input };
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+
+    if (data.error) {
+      resultsEl.innerHTML = `<div class="state-box"><div class="state-icon">⚠️</div><div class="state-text">${data.error}</div></div>`;
+      document.getElementById(type + '-metrics').style.display = 'none';
+    } else {
+      renderResults(type, data);
+    }
+  } catch (err) {
+    resultsEl.innerHTML = `<div class="state-box"><div class="state-icon">❌</div><div class="state-text">Could not connect to server.</div><div class="state-hint">Make sure Flask is running.</div></div>`;
+  }
+  btn.disabled = false;
+}
+
+// ── Image fetching ────────────────────────────────────────────────
+const imgCache = {};
+
+async function fetchMoviePoster(title) {
+  if (imgCache[title] !== undefined) return imgCache[title];
+  // Extract year from title like "The Dark Knight (2008)"
+  const yearMatch = title.match(/\((\d{4})\)/);
+  const year = yearMatch ? yearMatch[1] : '';
+  const cleanTitle = title.replace(/\s*\(\d{4}\)/, '').trim();
+  try {
+    const query = encodeURIComponent(cleanTitle + (year ? ' ' + year : ''));
+    const url = `https://api.themoviedb.org/3/search/movie?api_key=8265bd1679663a7ea12ac168da84d2e8&query=${query}`;
+    const res = await fetch(url);
+    const data = await res.json();
+    const poster = data.results && data.results[0] && data.results[0].poster_path
+      ? `https://image.tmdb.org/t/p/w300${data.results[0].poster_path}`
+      : null;
+    imgCache[title] = poster;
+    return poster;
+  } catch { imgCache[title] = null; return null; }
+}
+
+async function fetchAlbumArt(trackName, artist) {
+  const key = trackName + artist;
+  if (imgCache[key] !== undefined) return imgCache[key];
+  try {
+    const query = encodeURIComponent(trackName + ' ' + artist);
+    const url = `https://itunes.apple.com/search?term=${query}&media=music&limit=1&entity=song`;
+    const res = await fetch(url);
+    const data = await res.json();
+    const art = data.results && data.results[0]
+      ? data.results[0].artworkUrl100.replace('100x100', '300x300')
+      : null;
+    imgCache[key] = art;
+    return art;
+  } catch { imgCache[key] = null; return null; }
+}
+
+function makeImgWrap(type, placeholder) {
+  return `<div class="card-img-wrap ${type}-wrap"><div class="card-img-placeholder">${placeholder}</div></div>`;
+}
+
+async function injectImages(cards, type) {
+  const cardEls = cards.querySelectorAll('.card[data-key]');
+  await Promise.all([...cardEls].map(async (card) => {
+    const key  = card.dataset.key;
+    const wrap = card.querySelector('.card-img-wrap');
+    if (!wrap) return;
+    const imgUrl = type === 'movie'
+      ? await fetchMoviePoster(key)
+      : await fetchAlbumArt(card.dataset.track, card.dataset.artist);
+    if (imgUrl) {
+      const img = document.createElement('img');
+      img.src = imgUrl;
+      img.alt = key;
+      img.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;';
+      img.onerror = () => img.remove();
+      wrap.appendChild(img);
+    }
+  }));
+}
+// ─────────────────────────────────────────────────────────────────
+
+function renderResults(type, data) {
+  const recs = data.recommendations;
+  const count = recs.length;
+  const relevant = recs.filter(r => r.score > 30).length;
+  const precision = count > 0 ? ((relevant / count) * 100).toFixed(0) + '%' : '—';
+
+  document.getElementById(type + '-count').textContent = count;
+  document.getElementById(type + '-precision').textContent = precision;
+  document.getElementById(type + '-metrics').style.display = 'block';
+
+  const isMovie = type === 'movie';
+  const headerLabel = 'Recommendations for "' + data.query + '"';
+  const badgeClass = isMovie ? 'badge-movie' : 'badge-music';
+  const badgeText  = isMovie ? 'MOVIES' : 'MUSIC';
+  const cardClass  = isMovie ? 'card-movie' : 'card-music';
+  const rankClass  = isMovie ? 'rank-movie' : 'rank-music';
+  const tagClass   = isMovie ? 'tag-movie'  : 'tag-music';
+  const fillClass  = isMovie ? 'fill-movie' : 'fill-music';
+
+  let cardsHtml = recs.map((item, i) => {
+    if (isMovie) {
+      const safeTitle = item.title.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      const genres = item.genres.split(' ').slice(0, 4)
+        .map(g => '<span class="tag ' + tagClass + '">' + g + '</span>').join('');
+      return '<div class="card ' + cardClass + '" data-key="' + safeTitle + '" onclick="document.getElementById(\'movie-input\').value=\'' + safeTitle + '\'; getRecommendations(\'movie\')">'
+        + '<div class="card-img-wrap movie-wrap"><div class="card-img-placeholder">🎬</div></div>'
+        + '<div class="card-rank ' + rankClass + '">#' + (i+1) + ' Match</div>'
+        + '<div class="card-title">' + item.title + '</div>'
+        + '<div class="card-tags">' + genres + '</div>'
+        + '<div class="score-bar-wrap"><div class="score-label"><span>Hybrid score</span><span>' + item.score + '%</span></div>'
+        + '<div class="score-bar"><div class="score-fill ' + fillClass + '" style="width:' + item.score + '%"></div></div></div>'
+        + '<div class="mini-scores"><span class="mini-cb">CB ' + item.cb_score + '%</span><span class="mini-cf">CF ' + item.cf_score + '%</span></div>'
+        + '</div>';
+    } else {
+      const safeName   = item.track_name.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      const safeArtist = item.artist.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      const moods  = (item.mood || '').split(' ').slice(0,2)
+        .map(m => '<span class="tag tag-mood">' + m + '</span>').join('');
+      const genres = (item.genre || '').split(' ').slice(0,2)
+        .map(g => '<span class="tag ' + tagClass + '">' + g + '</span>').join('');
+      return '<div class="card ' + cardClass + '" data-key="' + safeName + '" data-track="' + safeName + '" data-artist="' + safeArtist + '" onclick="document.getElementById(\'music-input\').value=\'' + safeName + ' - ' + safeArtist + '\'; getRecommendations(\'music\')">'
+        + '<div class="card-img-wrap music-wrap"><div class="card-img-placeholder">🎵</div></div>'
+        + '<div class="card-rank ' + rankClass + '">#' + (i+1) + ' Match</div>'
+        + '<div class="card-title">' + item.track_name + '</div>'
+        + '<div class="card-sub">' + item.artist + '</div>'
+        + '<div class="card-tags">' + genres + moods + '</div>'
+        + '<div class="score-bar-wrap"><div class="score-label"><span>Hybrid score</span><span>' + item.score + '%</span></div>'
+        + '<div class="score-bar"><div class="score-fill ' + fillClass + '" style="width:' + item.score + '%"></div></div></div>'
+        + '<div class="mini-scores"><span class="mini-cb">CB ' + item.cb_score + '%</span><span class="mini-cf">CF ' + item.cf_score + '%</span></div>'
+        + '</div>';
+    }
+  }).join('');
+
+  document.getElementById(type + '-results').innerHTML =
+    '<div class="results-header">'
+    + '<div class="results-title">' + headerLabel + '</div>'
+    + '<span class="results-badge ' + badgeClass + '">' + badgeText + '</span>'
+    + '</div>'
+    + '<div class="cards-grid" id="cards-grid-' + type + '">' + cardsHtml + '</div>';
+
+  injectImages(document.getElementById('cards-grid-' + type), type);
+}
+</script>
+</body>
+</html>
